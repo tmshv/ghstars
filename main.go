@@ -203,8 +203,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.list.SetSize(msg.Width-h, msg.Height-v)
 
 	case AddStarMsg:
-		// Skip archived repo (be an option in the future)
-
 		var upd string
 		last := monthsPassed(msg.star.Repo.UpdatedAt)
 		if last == 0 {
@@ -231,7 +229,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			archived: msg.star.Repo.Archived,
 		}
 		m.items = append(m.items, i)
-		m.list.InsertItem(10000, i) // TODO use other value to add at the end of list
+
+		// Do no insert if it archived and showing archived items are disabled
+		if m.showArchived || !i.archived {
+			m.list.InsertItem(10000, i) // TODO use other value to add at the end of list
+		}
+
 		return m, nil
 
 	case GhstarsStartMsg:
