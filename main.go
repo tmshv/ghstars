@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -62,7 +63,6 @@ func (m *model) getItems() []list.Item {
 }
 
 var (
-
 	titleStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#FFFDF5")).
 			Background(lipgloss.Color("#25A065")).
@@ -96,7 +96,6 @@ func newListKeyMap() *listKeyMap {
 }
 
 func monthsPassed(t time.Time) int {
-	// f := t.Format("20060102")
 	return int(time.Since(t).Hours() / 24 / 30)
 }
 
@@ -120,10 +119,6 @@ func initialModel(username string) model {
 	var style = lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4"))
-		// Bold(true).
-		// PaddingTop(2).
-		// PaddingLeft(4).
-		// Width(22)
 
 	ti := textinput.New()
 	ti.Placeholder = "Query"
@@ -135,15 +130,12 @@ func initialModel(username string) model {
 	ti.CharLimit = 156
 	ti.Width = 20
 
-	var (
-		listKeys = newListKeyMap()
-	)
+	listKeys := newListKeyMap()
 
 	listdelegate := list.NewDefaultDelegate()
 	listdelegate.ShowDescription = true
 	listdelegate.SetHeight(3)
 	l := list.New([]list.Item{}, listdelegate, 0, 0)
-	// l.SetFilteringEnabled(false)
 	l.Title = fmt.Sprintf("%s's Stars", username)
 	l.Styles.Title = titleStyle
 	l.AdditionalFullHelpKeys = func() []key.Binding {
@@ -256,21 +248,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
-	var blocks []string
-
-	// value := m.textInput.Value()
-
-	// blocks = append(blocks, docStyle.Render(m.list.View()))
-	// blocks = append(blocks, m.textInput.View())
-	blocks = append(blocks, m.list.View())
-	val, ok := m.list.SelectedItem().(repoitem)
-	if ok {
-		blocks = append(blocks, docStyle.Render(fmt.Sprintf("select: %s", val.url)))
-	}
-
 	return m.list.View()
-
-	return lipgloss.JoinVertical(lipgloss.Left, blocks...)
 }
 
 func parseCLI() *cobra.Command {
@@ -281,9 +259,7 @@ func parseCLI() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			m := initialModel(username)
 			p := tea.NewProgram(m, tea.WithAltScreen())
-
 			go Ghfetch(p, username, useCache)
-
 			_, err := p.Run()
 			return err
 		},
@@ -298,6 +274,15 @@ func parseCLI() *cobra.Command {
 }
 
 func main() {
+	if len(os.Getenv("DEBUG")) > 0 {
+		f, err := tea.LogToFile("debug.log", "debug")
+		if err != nil {
+			fmt.Println("fatal:", err)
+			os.Exit(1)
+		}
+		defer f.Close()
+	}
+
 	rootCmd := parseCLI()
 	if err := rootCmd.Execute(); err != nil {
 		log.Fatal(err)
