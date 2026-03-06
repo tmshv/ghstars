@@ -24,8 +24,6 @@ go run . --username <github-user>
 go run . --username <github-user> --cache   # use cached API responses
 ```
 
-Note: requires CGO enabled due to `go-sqlite3` dependency.
-
 ## Architecture
 
 The app follows Bubble Tea's Model-View-Update (Elm) pattern.
