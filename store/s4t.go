@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 // Storage defines the methods a key-value storage should implement.
@@ -16,7 +16,7 @@ type Storage[T any] struct {
 // NewStorage initializes and returns a new instance of Storage.
 // It also prepares the necessary table if it does not exist.
 func NewStorage[T any](dataSourceName string) (*Storage[T], error) {
-	db, err := sql.Open("sqlite3", dataSourceName)
+	db, err := sql.Open("sqlite", dataSourceName)
 	if err != nil {
 		return nil, err
 	}
