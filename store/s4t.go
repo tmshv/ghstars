@@ -3,9 +3,26 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"os"
+	"path/filepath"
 
 	_ "modernc.org/sqlite"
 )
+
+func DefaultDBDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "ghstars"), nil
+}
+
+func DBPath(username, dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, username+".db"), nil
+}
 
 // Storage defines the methods a key-value storage should implement.
 // Here we use generics to allow any type that can be marshalled to JSON.
