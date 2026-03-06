@@ -30,7 +30,7 @@ func Ghfetch(p *tea.Program, username string, usecache bool) {
 	if envErr != nil {
 		log.Fatalf("Error loading .env file")
 	}
-	token := os.Getenv("GITHUB_TOKEN")
+	token := os.Getenv("GHSTARS_PAT")
 	gh := github.New(token)
 	gh.UseCache(usecache)
 	for res := range gh.GetStars(username) {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-ghstars is a terminal-based interactive browser for GitHub starred repositories. It provides a TUI (Bubble Tea) to fetch, search, filter, and open starred repos. Requires a GitHub Personal Access Token in a `.env` file (`GITHUB_TOKEN=...`).
+ghstars is a terminal-based interactive browser for GitHub starred repositories. It provides a TUI (Bubble Tea) to fetch, search, filter, and open starred repos. Requires a GitHub Personal Access Token in a `.env` file (`GHSTARS_PAT=...`).
 
 ## Build & Test Commands
 
