@@ -4,13 +4,25 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+
+	_ "modernc.org/sqlite"
 )
 
-func TestSetAndGet(t *testing.T) {
-	s, err := NewStorage[string](":memory:")
+func newTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = db.Exec("CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY, value TEXT)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestSetAndGet(t *testing.T) {
+	s := NewStorage[string](newTestDB(t))
 	if err := s.Set("key", "value"); err != nil {
 		t.Fatalf("Set failed: %v", err)
 	}
@@ -24,10 +36,7 @@ func TestSetAndGet(t *testing.T) {
 }
 
 func TestUpsert(t *testing.T) {
-	s, err := NewStorage[string](":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := NewStorage[string](newTestDB(t))
 	if err := s.Set("key", "first"); err != nil {
 		t.Fatalf("first Set failed: %v", err)
 	}
@@ -44,12 +53,9 @@ func TestUpsert(t *testing.T) {
 }
 
 func TestGetMissing(t *testing.T) {
-	s, err := NewStorage[string](":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := NewStorage[string](newTestDB(t))
 	var got string
-	err = s.Get("nonexistent", &got)
+	err := s.Get("nonexistent", &got)
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("expected sql.ErrNoRows, got %v", err)
 	}
@@ -64,10 +70,7 @@ type testItem struct {
 }
 
 func TestSetComplexType(t *testing.T) {
-	s, err := NewStorage[testItem](":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := NewStorage[testItem](newTestDB(t))
 	want := testItem{Name: "foo", Count: 42}
 	if err := s.Set("item", want); err != nil {
 		t.Fatalf("Set failed: %v", err)

@@ -3,9 +3,11 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 )
 
@@ -24,26 +26,32 @@ func DBPath(username, dir string) (string, error) {
 	return filepath.Join(dir, username+".db"), nil
 }
 
+// Open opens the SQLite DB at path and runs all embedded migrations.
+// migrationsFS must contain the migrations/ directory.
+func Open(path string, migrationsFS fs.FS) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	goose.SetBaseFS(migrationsFS)
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		return nil, err
+	}
+	if err := goose.Up(db, "migrations"); err != nil {
+		return nil, err
+	}
+	return db, nil
+}
+
 // Storage defines the methods a key-value storage should implement.
 // Here we use generics to allow any type that can be marshalled to JSON.
 type Storage[T any] struct {
 	db *sql.DB
 }
 
-// NewStorage initializes and returns a new instance of Storage.
-// It also prepares the necessary table if it does not exist.
-func NewStorage[T any](dataSourceName string) (*Storage[T], error) {
-	db, err := sql.Open("sqlite", dataSourceName)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = db.Exec("CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY, value TEXT)")
-	if err != nil {
-		return nil, err
-	}
-
-	return &Storage[T]{db: db}, nil
+// NewStorage initializes and returns a new instance of Storage backed by an existing DB.
+func NewStorage[T any](db *sql.DB) *Storage[T] {
+	return &Storage[T]{db: db}
 }
 
 // Set stores a value associated with a key. It inserts or updates the value in the table.
