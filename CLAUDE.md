@@ -22,6 +22,10 @@ go test -v ./set
 # Run the app
 go run . --username <github-user>
 go run . --username <github-user> --cache   # use cached API responses
+
+# Verify CGO-free (pure Go) build and tests
+CGO_ENABLED=0 go build -v ./...
+CGO_ENABLED=0 go test -v ./...
 ```
 
 ## Architecture
@@ -36,7 +40,7 @@ The app follows Bubble Tea's Model-View-Update (Elm) pattern.
 - **`github/`** — GitHub API client. `Github.GetStars()` returns a channel that streams `result` structs (star data + error). Implements file-based caching: each API page is saved as `.gh_<user>_<page>.json` and read back when `--cache` is used.
 - **`icons/`** — Maps programming language names to Nerd Font icons via the `LangIcon` interface.
 - **`set/`** — Generic `Set[T comparable]` utility.
-- **`store/`** — Generic SQLite key-value storage (`Storage[T any]`). Initialized in main but not actively used yet.
+- **`store/`** — Generic SQLite key-value storage (`Storage[T any]`). Uses `modernc.org/sqlite` (pure Go, CGO-free). Initialized in main but not actively used yet.
 
 ### Data flow
 
@@ -47,6 +51,11 @@ GitHub API → channel of `result` → goroutine sends `AddStarMsg` per star →
 - `a` — toggle showing archived repos
 - `Enter` — open selected repo in browser
 - Built-in Bubble Tea list filtering via `/`
+
+## Workflow
+
+- Create a GitHub issue first, then a branch named `issue-<N>` (e.g. `issue-3`)
+- PR descriptions: summary only, no test plan section
 
 ## CI
 
