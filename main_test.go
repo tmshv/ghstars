@@ -62,7 +62,7 @@ func TestGetItems_showArchived(t *testing.T) {
 }
 
 func TestUpdate_AddStarMsg(t *testing.T) {
-	m := initialModel("testuser")
+	m := initialModel("testuser", nil, false)
 	star := &github.GhStarV3{}
 	star.Repo.HTMLURL = "https://github.com/user/repo"
 	star.Repo.Language = "Go"
@@ -85,7 +85,7 @@ func TestUpdate_AddStarMsg(t *testing.T) {
 }
 
 func TestUpdate_errMsg(t *testing.T) {
-	m := initialModel("testuser")
+	m := initialModel("testuser", nil, false)
 	testErr := errors.New("test error")
 
 	newModel, _ := m.Update(errMsg(testErr))

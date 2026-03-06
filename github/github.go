@@ -287,7 +287,10 @@ func (gh *Github) fetchStars(username string, page int) ([]byte, error) {
 	return body, nil
 }
 
-func (gh *Github) GetStars(username string) <-chan result {
+// GetStarsSince streams stars newer than since.
+// Pass zero time.Time to fetch all (same as GetStars).
+// Stops pagination when it hits a star with StarredAt <= since.
+func (gh *Github) GetStarsSince(username string, since time.Time) <-chan result {
 	ch := make(chan result)
 	go func() {
 		defer close(ch)
@@ -335,15 +338,27 @@ func (gh *Github) GetStars(username string) <-chan result {
 				os.WriteFile(filename, data, 0644)
 			}
 
-			// Emit items found on page
+			// Emit items found on page; stop early if we've reached already-seen stars
+			done := false
 			for _, star := range stars {
+				if !since.IsZero() && !star.StarredAt.After(since) {
+					done = true
+					break
+				}
 				ch <- result{val: star}
+			}
+			if done {
+				break
 			}
 
 			page++
 		}
 	}()
 	return ch
+}
+
+func (gh *Github) GetStars(username string) <-chan result {
+	return gh.GetStarsSince(username, time.Time{})
 }
 
 func New(token string) *Github {

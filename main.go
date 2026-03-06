@@ -1,6 +1,8 @@
 package main
 
 import (
+	"embed"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -14,9 +16,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
+	"github.com/tmshv/ghstars/github"
 	"github.com/tmshv/ghstars/icons"
 	"github.com/tmshv/ghstars/store"
 )
+
+//go:embed migrations
+var migrationsFS embed.FS
 
 type (
 	errMsg error
@@ -51,6 +57,8 @@ type model struct {
 	list         list.Model
 	keys         *listKeyMap
 	err          error
+	starStore    *store.StarStore
+	rescan       bool
 }
 
 func (m *model) getItems() []list.Item {
@@ -78,6 +86,7 @@ var (
 	username string
 	useCache bool
 	dataDir  string
+	rescan   bool
 )
 
 var (
@@ -117,7 +126,47 @@ func OpenURL(url string) error {
 	return nil
 }
 
-func initialModel(username string) model {
+func starToRepoItem(star *github.GhStarV3) repoitem {
+	var upd string
+	last := monthsPassed(star.Repo.UpdatedAt)
+	if last == 0 {
+		upd = "active"
+	} else {
+		upd = fmt.Sprintf("last %dm", last)
+	}
+	if star.Repo.Archived {
+		upd = "archived"
+	}
+	desc := fmt.Sprintf("%s (%s; added %d; stars %d) \n %s",
+		langIcon.Lang(star.Repo.Language),
+		upd,
+		monthsPassed(star.StarredAt),
+		star.Repo.StargazersCount,
+		star.Repo.Description,
+	)
+	return repoitem{
+		url:      star.Repo.HTMLURL,
+		title:    star.Repo.HTMLURL,
+		desc:     desc,
+		lang:     star.Repo.Language,
+		tags:     star.Repo.Topics,
+		archived: star.Repo.Archived,
+	}
+}
+
+type localStarsMsg struct{ records []store.StarRecord }
+
+func LoadLocalStarsCmd(ss *store.StarStore) tea.Cmd {
+	return func() tea.Msg {
+		records, err := ss.All()
+		if err != nil {
+			return errMsg(err)
+		}
+		return localStarsMsg{records: records}
+	}
+}
+
+func initialModel(username string, ss *store.StarStore, rescanFlag bool) model {
 	var style = lipgloss.NewStyle().
 		Foreground(lipgloss.Color("#FAFAFA")).
 		Background(lipgloss.Color("#7D56F4"))
@@ -152,14 +201,17 @@ func initialModel(username string) model {
 		list:      l,
 		keys:      listKeys,
 		err:       nil,
+		starStore: ss,
+		rescan:    rescanFlag,
 	}
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(
-		textinput.Blink,
-		GhStartFetch,
-	)
+	cmds := []tea.Cmd{textinput.Blink, GhStartFetch}
+	if m.starStore != nil && !m.rescan {
+		cmds = append(cmds, LoadLocalStarsCmd(m.starStore))
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -197,38 +249,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.list.SetSize(msg.Width-h, msg.Height-v)
 
 	case AddStarMsg:
-		var upd string
-		last := monthsPassed(msg.star.Repo.UpdatedAt)
-		if last == 0 {
-			upd = "active"
-		} else {
-			upd = fmt.Sprintf("last %dm", last)
-		}
-		if msg.star.Repo.Archived {
-			upd = "archived"
-		}
-		desc := fmt.Sprintf("%s (%s; added %d; stars %d) \n %s",
-			langIcon.Lang(msg.star.Repo.Language),
-			upd,
-			monthsPassed(msg.star.StarredAt),
-			msg.star.Repo.StargazersCount,
-			msg.star.Repo.Description,
-		)
-		i := repoitem{
-			url:      msg.star.Repo.HTMLURL,
-			title:    msg.star.Repo.HTMLURL,
-			desc:     desc,
-			lang:     msg.star.Repo.Language,
-			tags:     msg.star.Repo.Topics,
-			archived: msg.star.Repo.Archived,
-		}
+		i := starToRepoItem(msg.star)
 		m.items = append(m.items, i)
-
-		// Do no insert if it archived and showing archived items are disabled
 		if m.showArchived || !i.archived {
-			m.list.InsertItem(10000, i) // TODO use other value to add at the end of list
+			m.list.InsertItem(10000, i)
 		}
+		return m, nil
 
+	case localStarsMsg:
+		for _, rec := range msg.records {
+			var star github.GhStarV3
+			if err := json.Unmarshal(rec.Data, &star); err != nil {
+				continue
+			}
+			i := starToRepoItem(&star)
+			m.items = append(m.items, i)
+			if m.showArchived || !i.archived {
+				m.list.InsertItem(10000, i)
+			}
+		}
 		return m, nil
 
 	case GhstarsStartMsg:
@@ -271,13 +310,20 @@ func parseCLI() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = store.NewStorage[any](dbPath)
+			db, err := store.Open(dbPath, migrationsFS)
 			if err != nil {
-				return err
+				return fmt.Errorf("open db: %w", err)
 			}
-			m := initialModel(username)
+			defer db.Close()
+
+			ss := store.NewStarStore(db)
+			if rescan {
+				_ = ss.Clear()
+			}
+
+			m := initialModel(username, ss, rescan)
 			p := tea.NewProgram(m, tea.WithAltScreen())
-			go Ghfetch(p, username, useCache)
+			go Ghfetch(p, username, useCache, ss, rescan)
 			_, err = p.Run()
 			return err
 		},
@@ -288,6 +334,7 @@ func parseCLI() *cobra.Command {
 
 	rootCmd.Flags().BoolVarP(&useCache, "cache", "c", false, "Use cached data instead of fetching new data")
 	rootCmd.Flags().StringVar(&dataDir, "data-dir", "", "Directory for DB file (default: ~/.config/ghstars)")
+	rootCmd.Flags().BoolVar(&rescan, "rescan", false, "Ignore cached data and fetch all stars from scratch")
 
 	return rootCmd
 }
