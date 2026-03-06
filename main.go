@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/tmshv/ghstars/icons"
+	"github.com/tmshv/ghstars/store"
 )
 
 type (
@@ -76,6 +77,7 @@ var (
 var (
 	username string
 	useCache bool
+	dataDir  string
 )
 
 var (
@@ -257,10 +259,26 @@ func parseCLI() *cobra.Command {
 		Short: "ghstars fetches and displays GitHub stars for a user",
 		Long:  `ghstars is a CLI application that fetches and displays the GitHub stars for a specified user`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			dir := dataDir
+			if dir == "" {
+				var err error
+				dir, err = store.DefaultDBDir()
+				if err != nil {
+					return err
+				}
+			}
+			dbPath, err := store.DBPath(username, dir)
+			if err != nil {
+				return err
+			}
+			_, err = store.NewStorage[any](dbPath)
+			if err != nil {
+				return err
+			}
 			m := initialModel(username)
 			p := tea.NewProgram(m, tea.WithAltScreen())
 			go Ghfetch(p, username, useCache)
-			_, err := p.Run()
+			_, err = p.Run()
 			return err
 		},
 	}
@@ -269,6 +287,7 @@ func parseCLI() *cobra.Command {
 	rootCmd.MarkFlagRequired("username")
 
 	rootCmd.Flags().BoolVarP(&useCache, "cache", "c", false, "Use cached data instead of fetching new data")
+	rootCmd.Flags().StringVar(&dataDir, "data-dir", "", "Directory for DB file (default: ~/.config/ghstars)")
 
 	return rootCmd
 }
